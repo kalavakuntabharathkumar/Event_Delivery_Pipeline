@@ -37,7 +37,10 @@ class DeliveryManager:
 
     async def _worker(self, worker_id: int):
         while not self._stop.is_set():
-            rows=self.store.due_events(time.time(),limit=50)
+            # Remove retry deadlines that have arrived; SQLite remains the durable source of truth.
+            while self.retry_queue.pop_due(time.time()) is not None:
+                pass
+            rows=self.store.claim_due_events(time.time(),limit=50)
             if not rows:
                 self._wake.clear()
                 try: await asyncio.wait_for(self._wake.wait(),timeout=0.25)
@@ -49,8 +52,7 @@ class DeliveryManager:
 
     async def _deliver(self, row: dict[str, Any]):
         event_id=row["event_id"]
-        attempts=int(row["attempts"])+1
-        self.store.mark_attempt(event_id,attempts)
+        attempts=int(row["attempts"])
         try:
             response=await self._client.post(row["destination_url"],json=json.loads(row["payload"]),headers={"Idempotency-Key":event_id,"X-Event-Type":row["event_type"]})
             response.raise_for_status()

@@ -11,7 +11,9 @@ def test_event_can_be_read(tmp_path):
 def test_missing_event_returns_none(tmp_path):
     assert make_store(tmp_path).get_event("missing") is None
 def test_due_events_only_returns_queue(tmp_path):
-    s=make_store(tmp_path);s.add_event("e1","created","{}","https://example.com");assert len(s.due_events(9999999999))==1
+    s=make_store(tmp_path);s.add_event("e1","created","{}","https://example.com");assert len(s.claim_due_events(9999999999))==1
+def test_claim_increments_attempt_count(tmp_path):
+    s=make_store(tmp_path);s.add_event("e1","created","{}","https://example.com");rows=s.claim_due_events(9999999999);assert rows[0]["attempts"]==1 and rows[0]["status"]=="sending"
 def test_mark_attempt_changes_state(tmp_path):
     s=make_store(tmp_path);s.add_event("e1","created","{}","https://example.com");s.mark_attempt("e1",1);assert s.get_event("e1")["status"]=="sending"
 def test_mark_delivered(tmp_path):
